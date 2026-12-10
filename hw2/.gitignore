@@ -1,0 +1,9 @@
+zen_dataset/
+data/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+*.gz
+*.zip
+*.pt
+*.pkl
