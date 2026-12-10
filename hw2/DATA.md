@@ -1,11 +1,9 @@
 # Данные Дзена
 
-Маклаков Артём Михайлович, Б05-332.
+Маклаков Артём Михайлович
 
-Скачайте [архив Дзена](https://www.dropbox.com/s/5ugsinj434yzmu6/zen_dataset.tar.gz?dl=1) и распакуйте его в `hw2`.
+Архив Дзена
 
-```bash
-tar -xzf zen_dataset.tar.gz
-```
+https://www.dropbox.com/s/5ugsinj434yzmu6/zen_dataset.tar.gz?dl=1
 
-Ноутбук читает `zen_dataset/user_ratings.gz` и `zen_dataset/item_meta.gz` прямо в сжатом виде. Запускайте его из `hw2`.
+Распакуйте архив в `hw2`. Назовите папку `dzen_dataset`. В ней должны быть файлы `user_ratings.gz` и `item_meta.gz`.

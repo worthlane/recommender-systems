@@ -1,4 +1,4 @@
-zen_dataset/
+dzen_dataset/
 data/
 .venv/
 __pycache__/
@@ -7,3 +7,4 @@ __pycache__/
 *.zip
 *.pt
 *.pkl
+Домашнее задание 2.*

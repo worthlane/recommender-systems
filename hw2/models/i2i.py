@@ -8,21 +8,24 @@ from sklearn.preprocessing import normalize
 
 
 def graph_pairs(likes, limit):
-    to_user = normalize(likes.T, norm="l1")
-    to_item = normalize(likes, norm="l1")
-    degree = np.asarray(likes.sum(axis=0)).ravel()
-    penalty = degree ** -0.3
+    to_user = normalize(likes.T, norm="l1").T.tocsr()
+    to_item = normalize(likes, norm="l1").T.tocsr()
+    size = likes.shape[1]
     blocks = []
-    for start in range(0, len(degree), 256):
-        scores = (to_user[start:start + 256] @ to_item).toarray() * penalty
-        rows = np.arange(len(scores))[:, None]
-        scores[rows[:, 0], start + rows[:, 0]] = 0
+    for start in range(0, size, 256):
+        rows = np.arange(min(256, size - start))
+        scores = np.zeros((size, len(rows)), dtype=np.float32)
+        scores[start + rows, rows] = 1
+        for _ in range(20):
+            scores = 0.7 * (to_item @ (to_user @ scores))
+            scores[start + rows, rows] += 0.3
+        scores = scores.T
+        scores[rows, start + rows] = 0
         nearest = np.argsort(-scores, axis=1, kind="stable")[:, :limit]
-        values = scores[rows, nearest]
-        keep = values > 0
-        anchors = np.broadcast_to(start + rows, nearest.shape)
-        blocks.append(pd.DataFrame({"anchor": anchors[keep], "item": nearest[keep],
-                                    "graph": values[keep]}))
+        values = np.take_along_axis(scores, nearest, axis=1)
+        row, col = np.nonzero(values > 0)
+        blocks.append(pd.DataFrame({"anchor": start + row, "item": nearest[row, col],
+                                    "graph": values[row, col]}))
     return pd.concat(blocks, ignore_index=True)
 
 
@@ -74,3 +77,44 @@ def score_attractiveness(pairs, examples, features, seed):
     model = HistGradientBoostingClassifier(random_state=seed)
     model.fit(pairs.loc[examples.pair, features], examples.rating.to_numpy())
     return model.predict_proba(pairs[features])[:, 1]
+
+
+USER_RANK_FEATURES = ["max_attractiveness", "mean_attractiveness", "anchor_count"]
+
+
+def user_candidates(contexts, lists):
+    rows = []
+    for user, (seen, anchors) in enumerate(contexts):
+        candidate_scores = {}
+        for anchor in anchors:
+            for item, score in lists[anchor].items():
+                if item not in seen:
+                    candidate_scores.setdefault(item, []).append(score)
+        for item, scores in candidate_scores.items():
+            rows.append((user, item, max(scores), sum(scores) / len(scores), len(scores)))
+    return pd.DataFrame(rows, columns=["user", "item", *USER_RANK_FEATURES])
+
+
+def train_user_ranker(candidates, ratings, seed):
+    labels = pd.DataFrame(
+        [(user, item, rating) for user, rated in enumerate(ratings) for item, rating in rated.items()],
+        columns=["user", "item", "rating"],
+    )
+    examples = candidates.merge(labels, on=["user", "item"], validate="one_to_one")
+    model = HistGradientBoostingClassifier(early_stopping=False, random_state=seed)
+    model.fit(examples[USER_RANK_FEATURES], examples.rating)
+    return model, examples
+
+
+def rank_user_candidates(candidates, model, user_count, limit):
+    predictions = [[] for _ in range(user_count)]
+    if candidates.empty:
+        return predictions
+
+    scores = model.predict_proba(candidates[USER_RANK_FEATURES])[:, 1]
+    ranked = candidates.assign(score=scores).sort_values(
+        ["user", "score", "item"], ascending=[True, False, True],
+    )
+    for user, items in ranked.groupby("user", sort=False).item:
+        predictions[user] = items.head(limit).tolist()
+    return predictions
